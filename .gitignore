@@ -24,3 +24,9 @@ __pycache__/
 /private/
 /exports/
 !example.tsv
+*.bundle
+*.secret
+*.credentials
+*.mobileprovision
+/.env
+*.dSYM/

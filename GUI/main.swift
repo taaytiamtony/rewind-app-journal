@@ -43,9 +43,12 @@ final class Recorder {
     var session: Session?
     var lines=[String]()
     var failure: String?
+    var deadline:Date?
+    var total=0
     func stop() {
         timer?.invalidate()
         timer=nil
+        deadline=nil
         try? file?.close()
         file=nil
         session=nil
@@ -54,6 +57,7 @@ final class Recorder {
     func begin(_ d:Payload) throws -> String? {
         guard d["consent"] as? Bool == true, timer==nil, !testing,
               let allow=d["yes"] as? [String], let deny=d["no"] as? [String] else{return nil}
+        guard let minutes=d["minutes"] as? Int, [15,30,60,120].contains(minutes) else{return nil}
         let blocked=Set(deny+["com.apple.keychainaccess","com.apple.Passwords","com.apple.MobileSMS"])
         let valid=Set(allow).subtracting(blocked)
         guard !valid.isEmpty else {throw NSError(domain:name,code:1,userInfo:[NSLocalizedDescriptionKey:"Нет разрешённых приложений."])}
@@ -61,7 +65,7 @@ final class Recorder {
         let url=folder.appendingPathComponent("rewind-\(UUID().uuidString).tsv")
         let alert=NSAlert()
         alert.messageText="Начать запись переходов?"
-        alert.informativeText=valid.sorted().joined(separator:"\n")+"\n\nФайл без шифрования\n"+url.path
+        alert.informativeText="Автостоп через \(minutes) мин.\n"+valid.sorted().joined(separator:"\n")+"\n\nФайл без шифрования\n"+url.path
         alert.addButton(withTitle:"Отмена")
         alert.addButton(withTitle:"Начать запись")
         guard alert.runModal() == .alertSecondButtonReturn else {return nil}
@@ -70,6 +74,8 @@ final class Recorder {
         guard fd >= 0 else {throw NSError(domain:NSPOSIXErrorDomain,code:Int(errno))}
         file=FileHandle(fileDescriptor:fd,closeOnDealloc:true)
         lines=[]
+        total=0
+        deadline=Date().addingTimeInterval(Double(minutes*60))
         failure=nil
         session=Session(consent:true,allowed:valid,denied:blocked)
         window.title="● Идёт запись — "+name
@@ -79,14 +85,17 @@ final class Recorder {
         return url.path
     }
     func sample(_ current:()->String?) {
+        if let end=deadline, Date()>=end {stop();return}
         guard let line=session?.sample(current,at:Date()) else {return}
         do {
             try file?.write(contentsOf:Data(line.utf8))
             lines.append(line)
+            total+=1
+            if lines.count>100 {lines.removeFirst()}
         } catch { failure=error.localizedDescription;stop() }
     }
     func report() -> Payload {
-        var result:Payload=["text":lines.joined()]
+        var result:Payload=["text":lines.joined(),"total":total,"running":timer != nil,"seconds":max(0,Int(deadline?.timeIntervalSinceNow ?? 0))]
         if let message=failure {result["error"]=message}
         return result
     }
@@ -161,6 +170,9 @@ class Controller:NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScript
             mock.sample {"private"}
             mock.sample {"demo.Editor"}
             mock.sample {"demo.Editor"}
+            mock.deadline=Date.distantPast
+            mock.sample {fatalError("Read past deadline")}
+            guard mock.session == nil else {reply(nil,"timeout");return}
             mock.stop()
             mock.sample {fatalError("Access after stop")}
             let stored=try? String(contentsOf:tmp,encoding:.utf8)
@@ -211,6 +223,7 @@ window.contentMinSize=NSSize(width:760,height:560)
 window.contentView=view
 window.center()
 view.navigationDelegate=controller
+if !testing { window.setFrameAutosaveName(name+" Main Window") }
 view.configuration.userContentController.addScriptMessageHandler(controller,contentWorld:.page,name:"host")
 let source=try String(contentsOf:resources.appendingPathComponent("index.html"),encoding:.utf8)
 view.loadHTMLString(source,baseURL:nil)

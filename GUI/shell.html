@@ -33,13 +33,33 @@ pre,.mono{font:13px/1.65 ui-monospace,Menlo,monospace;white-space:pre-wrap;overf
 #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#173146;color:white;border-radius:13px;padding:12px 18px;max-width:85%;overflow-wrap:anywhere;box-shadow:0 4px 18px #0002;z-index:10}
 #toast.bad{background:#9e3037}summary{cursor:pointer;font-weight:600}iframe{border:none;width:100%}
 @media(max-width:890px){.grid{gap:12px}.card{padding:16px}main{width:95%}header span{display:none}.row,.line{gap:7px}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+@media(max-width:730px){main .grid,main .pair{grid-template-columns:1fr}main .line,main .row,header{flex-wrap:wrap}main .grow{min-width:145px}}
+.compact main .grid,.compact main .pair{grid-template-columns:1fr}.compact .line,.compact .row,.compact header{flex-wrap:wrap}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+#toast{max-height:28vh;overflow:auto}#zoom{display:flex;gap:4px}#zoom button{font-size:14px;padding:5px 9px}
 </style>
-<header><div class="logo"><svg viewBox="0 0 24 24"><path d="@@path"/></svg></div><strong>@@name</strong><span>@@subtitle</span><div class="grow"></div><div class="pill" id="status">@@status</div></header>
+<header><div class="logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="@@path"/></svg></div><strong>@@name</strong><span>@@subtitle</span><div class="grow"></div><div id="zoom" role="group" aria-label="Масштаб">
+<button title="Уменьшить" aria-label="Уменьшить масштаб" onclick="scalePage(-1)">−</button>
+<button title="Исходный размер" onclick="scalePage(0)" id="scale">100%</button>
+<button title="Увеличить" aria-label="Увеличить масштаб" onclick="scalePage(1)">+</button></div><div class="pill" role="status" id="status">@@status</div></header>
 <div id="toast" role="status" hidden></div>
 <script>
 const $=id=>document.getElementById(id)
 const host=(action,fields={})=>webkit.messageHandlers.host.postMessage({action,...fields})
 const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+let zoom=100
+function scalePage(step){
+ zoom=step?Math.min(150,Math.max(80,zoom+step*10)):100
+ document.body.style.zoom=zoom+'%'
+ $('scale').textContent=zoom+'%'
+ document.body.classList.toggle('compact',innerWidth*100/zoom<735)
+}
+addEventListener('resize',()=>document.body.classList.toggle('compact',innerWidth*100/zoom<735))
+addEventListener('keydown',e=>{
+ if(e.key==='Escape')$('toast').hidden=true
+ if(e.metaKey&&['+','=','-','0'].includes(e.key)){e.preventDefault();scalePage(e.key==='0'?0:e.key==='-'?-1:1)}
+})
 let timer
 function notice(msg,bad=false){
  clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=String(msg).replace(/^Error: /,'')
@@ -48,12 +68,19 @@ function notice(msg,bad=false){
 $('toast').onclick=()=>$('toast').hidden=true
 async function job(id,fn){
  const b=$(id);if(b.disabled)return
- const prev=b.textContent;b.disabled=true;b.textContent='Подождите…';$('toast').hidden=true
- try{return await fn()}catch(e){notice(e,true)}finally{b.disabled=false;b.textContent=prev}
+ const prev=b.textContent;b.setAttribute('aria-busy','true');b.disabled=true;b.textContent='Подождите…';$('toast').hidden=true
+ try{return await fn()}catch(e){notice(e,true)}finally{b.removeAttribute('aria-busy');b.disabled=false;b.textContent=prev}
 }
 async function save(filename,text){const f=await host('save',{filename,text});if(f)notice('Сохранено · '+f)}
 async function copy(text){if(await host('copy',{text}))notice('Скопировано')}
 addEventListener('unhandledrejection',e=>notice(e.reason,true))
+function checkControls(){
+ $('zoom').lastElementChild.click()
+ check($('scale').textContent==='110%','zoom in')
+ $('scale').click()
+ check(zoom===100,'zoom reset')
+ check(Array.from(document.querySelectorAll('button')).every(b=>b.textContent.trim()||b.getAttribute('aria-label')),'button labels')
+}
 function check(ok,msg){if(!ok)throw Error(msg)}
 </script>
 @@body

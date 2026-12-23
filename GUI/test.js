@@ -9,4 +9,7 @@ check($('feed').children.length===3&&!active,'demo')
 $('query').value='editor';filterEvents();check($('feed').children.length===2,'event filter')
 render('invalid\tnot a log','bad');check(!entries.length,'reject invalid')
 $('toast').hidden=true;demo()
+checkControls()
+$('clearLog').click();check(!entries.length && $('start').disabled,'clear')
+check($('minutes').value==='15','timeout default');demo()
 return 'PASS · block recording, exclusions, synthetic event log'

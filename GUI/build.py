@@ -11,7 +11,7 @@ for path in [res,mac]:
     path.mkdir(parents=True,exist_ok=True)
 info=dict(CFBundleExecutable='Desktop',CFBundleName=name,CFBundleDisplayName=name,
           CFBundleIdentifier='local.skydive.'+name.replace(' ','').lower(),
-          CFBundlePackageType='APPL',CFBundleShortVersionString='1.0',CFBundleVersion='1',
+          CFBundlePackageType='APPL',CFBundleShortVersionString='0.2.0',CFBundleVersion='2',
           CFBundleIconFile='AppIcon.icns',NSHighResolutionCapable=True,CFBundleDevelopmentRegion='ru')
 subprocess.run(['plutil','-convert','xml1','-o',bundle/'Info.plist','--','-'],input=json.dumps(info).encode(),check=True)
 resources = ['GUI/test.js'] + cfg['files']

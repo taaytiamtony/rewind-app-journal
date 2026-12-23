@@ -11,12 +11,13 @@
 <hr><div class="line"><h2>Исключить</h2><button id="exclude" onclick="pick('no')">＋ Исключение</button></div><div id="no"></div>
 <small>Исключения важнее разрешений. Для Паролей, Связки ключей и Сообщений заданы исключения по bundle ID.</small>
 <div class="note">Каждые 2 секунды проверяется активное приложение. В файл попадают время перехода и идентификатор разрешённого приложения. Без заголовков окон и снимков экрана.</div>
-<label><input id="consent" type="checkbox" onchange="paint()"> Я согласен на локальную запись этой сессии в незашифрованный файл</label>
+<label>Автостоп<select id="minutes" onchange="$('consent').checked=false;paint()"><option value="15">15 минут</option><option value="30">30 минут</option><option value="60">1 час</option><option value="120">2 часа</option></select></label>
+<label><input id="consent"  type="checkbox" onchange="paint()"> Я согласен на локальную запись этой сессии в незашифрованный файл</label>
 <button id="start" class="primary" onclick="begin()" disabled>Подтвердить и начать…</button>
 </section>
 <section class="card stack"><div class="line"><div id="badge"><div id="dot"></div><div><h2 id="heading">Запись выключена</h2><small id="count">Событий · 0</small></div></div><button hidden id="stop" class="primary" onclick="stopNow()">Остановить</button></div>
-<div class="row"><button id="history" onclick="openLog()">Открыть TSV</button><button id="reveal" hidden onclick="host('show',{text:logPath})">Показать в Finder</button></div>
-<div class="path" id="location"></div><input type="search" id="query" placeholder="Поиск по приложению" oninput="filterEvents()"><small id="stats"></small><div id="feed"></div><small>Показаны последние 100 событий по местному времени. В файле время указано в UTC. Закрытие окна завершает запись.</small>
+<div class="row"><button id="clearLog" onclick="clearView()">Очистить окно</button><button id="history"  onclick="openLog()">Открыть TSV</button><button id="reveal" hidden onclick="host('show',{text:logPath})">Показать в Finder</button></div>
+<div class="path" id="location"></div><input type="search" id="query" placeholder="Поиск по приложению" oninput="filterEvents()"><small id="stats"></small><div id="feed"></div><small>Во время сессии поиск охватывает последние 100 событий. Для полного поиска откройте TSV. Показаны последние 100 событий по местному времени. В файле время указано в UTC. Закрытие окна завершает запись.</small>
 </section></div></main>
 <script>
 const groups={yes:[],no:[]}
@@ -28,7 +29,7 @@ function paint(){
   $(g).innerHTML=groups[g].map((s,i)=>'<div class="entry line">'+esc(s)+'<button aria-label="Убрать" '+(active?'disabled':'')+' onclick="removeItem(\''+g+'\','+i+')">×</button></div>').join('')||'<p>'+(g==='yes'?'Ничего не разрешено':'Нет дополнительных исключений')+'</p>'
  }
  $('start').disabled=active||!$('consent').checked||!groups.yes.some(s=>!groups.no.includes(s)&&!blocked.includes(s))
- for(let id of ['add','exclude','consent','demo','history'])$(id).disabled=active
+ for(let id of ['add','exclude','consent','demo','history','minutes','clearLog'])$(id).disabled=active
  $('stop').hidden=!active;$('start').hidden=active
  document.body.classList.toggle('live',active)
  $('status').textContent=active?'Идёт запись':'Запись выключена'
@@ -56,23 +57,30 @@ function filterEvents(){
   let [t,s]=l.split('\t');return '<div class="event"><time>'+esc(new Date(t).toLocaleString('ru'))+'</time><b>'+esc(s)+'</b></div>'
  }).join('')||'<div class="empty">Событий пока нет</div>'
 }
+function clearView(){
+ if(active)return
+ $('query').value='';$('consent').checked=false
+ render('','Запись выключена');paint()
+}
 function demo(){$('query').value='';render('2026-01-01T10:00:00Z\tdemo.Editor\n2026-01-01T10:08:00Z\tdemo.Design\n2026-01-01T10:12:00Z\tdemo.Editor','Пример · без записи')}
 async function openLog(){let text=await host('read');if(text!=null){$('query').value='';render(text,'Из файла')}}
 async function begin(){
  if($('start').disabled)return
  let data
- try{data=await host('begin',{...groups,consent:$('consent').checked})}finally{$('consent').checked=false;paint()}
+ try{data=await host('begin',{...groups,minutes:Number($('minutes').value),consent:$('consent').checked})}finally{$('consent').checked=false;paint()}
  if(data){$('query').value='';active=true;render('','Идёт запись',data);poll=setInterval(refresh,1500)}
  paint()
 }
 async function refresh(){
  let r=await host('events');if(!active)return
  if(r.error){await stopNow();notice(r.error,true);return}
- render(r.text,'Идёт запись',logPath)
+ if(!r.running){await stopNow();notice('Сессия завершена автоматически');return}
+ if(entries.length!==Math.min(r.total,100)||r.total>=100)render(r.text,'Идёт запись',logPath)
+ $('count').textContent='Всего · '+r.total+' / Осталось · '+Math.ceil(r.seconds/60)+' мин.'
 }
 async function stopNow(){
  clearInterval(poll);let r=await host('end')
- active=false;render(r.text,'Запись остановлена',logPath);paint()
+ active=false;render(r.text,'Запись остановлена',logPath);$('count').textContent='Всего · '+r.total;paint()
 }
 paint();render('','Запись выключена')
 </script>
