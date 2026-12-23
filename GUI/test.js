@@ -1,0 +1,12 @@
+check($('start').disabled,'consent')
+groups.yes=['demo.Editor'];groups.no=['demo.Editor'];$('consent').checked=true;paint()
+check($('start').disabled,'excluded')
+groups.no=[];paint();check(!$('start').disabled,'allowed')
+check(await host('privacy')==='PASS','synthetic events')
+check(!(await host('begin',{yes:groups.yes,no:[],consent:false})),'no consent')
+groups.yes=[];$('consent').checked=false;paint();demo()
+check($('feed').children.length===3&&!active,'demo')
+$('query').value='editor';filterEvents();check($('feed').children.length===2,'event filter')
+render('invalid\tnot a log','bad');check(!entries.length,'reject invalid')
+$('toast').hidden=true;demo()
+return 'PASS · block recording, exclusions, synthetic event log'

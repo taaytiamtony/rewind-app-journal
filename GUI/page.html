@@ -1,0 +1,78 @@
+<style>.grid{grid-template-columns:1fr 1.1fr}
+#badge{display:flex;align-items:center;gap:14px}
+#dot{width:44px;height:44px;border-radius:50%;border:12px solid #ecdef1;background:#8e579f}
+.live #dot{background:#e13040;border-color:#fedfe1}.live #stop{background:#b01c38}.live #status{color:#ae1632;background:#ffe7eb}
+#feed{overflow:auto;max-height:350px}.event{padding:12px 0;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;overflow-wrap:anywhere}.event time{font-variant-numeric:tabular-nums;color:var(--muted)}
+.entry{font-size:13px;font-weight:500;overflow-wrap:anywhere;padding:7px 0}.entry button{padding:4px 10px}
+#consent{line-height:1.55}.empty{padding:50px 20px;text-align:center;background:#f8f6fb;border-radius:13px}
+</style><main><div class="line"><div><h1>История приложений</h1><p>Вы решаете, когда и что записывать</p></div><button id="demo" onclick="demo()">Пример журнала</button></div>
+<div class="grid"><section class="card stack">
+<div class="line"><h2>Разрешить</h2><button id="add" onclick="pick('yes')">＋ Приложение</button></div><div id="yes"></div>
+<hr><div class="line"><h2>Исключить</h2><button id="exclude" onclick="pick('no')">＋ Исключение</button></div><div id="no"></div>
+<small>Исключения важнее разрешений. Для Паролей, Связки ключей и Сообщений заданы исключения по bundle ID.</small>
+<div class="note">Каждые 2 секунды проверяется активное приложение. В файл попадают время перехода и идентификатор разрешённого приложения. Без заголовков окон и снимков экрана.</div>
+<label><input id="consent" type="checkbox" onchange="paint()"> Я согласен на локальную запись этой сессии в незашифрованный файл</label>
+<button id="start" class="primary" onclick="begin()" disabled>Подтвердить и начать…</button>
+</section>
+<section class="card stack"><div class="line"><div id="badge"><div id="dot"></div><div><h2 id="heading">Запись выключена</h2><small id="count">Событий · 0</small></div></div><button hidden id="stop" class="primary" onclick="stopNow()">Остановить</button></div>
+<div class="row"><button id="history" onclick="openLog()">Открыть TSV</button><button id="reveal" hidden onclick="host('show',{text:logPath})">Показать в Finder</button></div>
+<div class="path" id="location"></div><input type="search" id="query" placeholder="Поиск по приложению" oninput="filterEvents()"><small id="stats"></small><div id="feed"></div><small>Показаны последние 100 событий по местному времени. В файле время указано в UTC. Закрытие окна завершает запись.</small>
+</section></div></main>
+<script>
+const groups={yes:[],no:[]}
+const blocked=['com.apple.keychainaccess','com.apple.Passwords','com.apple.MobileSMS']
+let entries=[]
+let active=false,logPath='',poll
+function paint(){
+ for(let g of ['yes','no']){
+  $(g).innerHTML=groups[g].map((s,i)=>'<div class="entry line">'+esc(s)+'<button aria-label="Убрать" '+(active?'disabled':'')+' onclick="removeItem(\''+g+'\','+i+')">×</button></div>').join('')||'<p>'+(g==='yes'?'Ничего не разрешено':'Нет дополнительных исключений')+'</p>'
+ }
+ $('start').disabled=active||!$('consent').checked||!groups.yes.some(s=>!groups.no.includes(s)&&!blocked.includes(s))
+ for(let id of ['add','exclude','consent','demo','history'])$(id).disabled=active
+ $('stop').hidden=!active;$('start').hidden=active
+ document.body.classList.toggle('live',active)
+ $('status').textContent=active?'Идёт запись':'Запись выключена'
+}
+function removeItem(g,i){groups[g].splice(i,1);$('consent').checked=false;paint()}
+async function pick(g){
+ const s=await host('application');if(!s)return
+ if(g==='yes'&&blocked.includes(s)){notice('Это приложение всегда исключено',true);return}
+ if(!groups[g].includes(s))groups[g].push(s)
+ $('consent').checked=false;paint()
+}
+function render(text,title,path=''){
+ logPath=path;$('location').textContent=path;$('reveal').hidden=!path
+ const raw=text.split(/\r?\n/).filter(Boolean)
+ entries=raw.filter(l=>/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\t[A-Za-z0-9._-]+$/.test(l)&&Number.isFinite(Date.parse(l.split('\t')[0])))
+ if(entries.length!==raw.length)notice('Некорректных строк пропущено · '+(raw.length-entries.length),true)
+ $('heading').textContent=title;$('count').textContent='Событий · '+entries.length
+ filterEvents()
+}
+function filterEvents(){
+ const q=$('query').value.trim().toLowerCase()
+ const lines=entries.filter(l=>l.split('\t')[1].toLowerCase().includes(q))
+ $('stats').textContent='Переходов · '+lines.length+'   /   Приложений · '+new Set(lines.map(l=>l.split('\t')[1])).size
+ $('feed').innerHTML=lines.slice(-100).reverse().map(l=>{
+  let [t,s]=l.split('\t');return '<div class="event"><time>'+esc(new Date(t).toLocaleString('ru'))+'</time><b>'+esc(s)+'</b></div>'
+ }).join('')||'<div class="empty">Событий пока нет</div>'
+}
+function demo(){$('query').value='';render('2026-01-01T10:00:00Z\tdemo.Editor\n2026-01-01T10:08:00Z\tdemo.Design\n2026-01-01T10:12:00Z\tdemo.Editor','Пример · без записи')}
+async function openLog(){let text=await host('read');if(text!=null){$('query').value='';render(text,'Из файла')}}
+async function begin(){
+ if($('start').disabled)return
+ let data
+ try{data=await host('begin',{...groups,consent:$('consent').checked})}finally{$('consent').checked=false;paint()}
+ if(data){$('query').value='';active=true;render('','Идёт запись',data);poll=setInterval(refresh,1500)}
+ paint()
+}
+async function refresh(){
+ let r=await host('events');if(!active)return
+ if(r.error){await stopNow();notice(r.error,true);return}
+ render(r.text,'Идёт запись',logPath)
+}
+async function stopNow(){
+ clearInterval(poll);let r=await host('end')
+ active=false;render(r.text,'Запись остановлена',logPath);paint()
+}
+paint();render('','Запись выключена')
+</script>

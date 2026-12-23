@@ -1,0 +1,9 @@
+{
+  "name": "Rewind Desktop",
+  "color": "834197",
+  "path": "M11 5L2 12L11 19ZM22 5L13 12L22 19Z",
+  "subtitle": "Локальный журнал",
+  "status": "Запись выключена",
+  "files": [],
+  "pattern": "4"
+}

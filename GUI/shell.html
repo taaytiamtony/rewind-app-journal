@@ -1,0 +1,60 @@
+<!doctype html><html lang="ru"><title>Rewind Desktop</title><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-src about: 'self'">
+<style>
+*{box-sizing:border-box} :root{--accent:#@@color;--tint:color-mix(in srgb,var(--accent) 8%,white);--ink:#17253a;--muted:#586980;--line:#dce3eb}
+body{margin:0;background:linear-gradient(125deg,var(--tint),#f6f7fa 55%);background-attachment:fixed;color:var(--ink);font:14px/1.48 -apple-system,BlinkMacSystemFont,sans-serif}
+header{display:flex;align-items:center;gap:12px;padding:17px 3.5%;background:#ffffffde;border-bottom:1px solid var(--line)}
+header strong{font-size:19px;letter-spacing:-.6px}header span{font-size:13px;color:var(--muted)}
+.logo{background:var(--accent);border-radius:11px;width:36px;height:36px;display:grid;place-items:center;color:white}
+.logo svg{width:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+main{width:93%;max-width:1320px;margin:24px auto 42px}
+h1,h2,h3,p{margin:0}h1{font-size:29px;letter-spacing:-.85px}h2{font-size:19px;letter-spacing:-.45px}h3{font-size:15px}p,small,.muted{color:var(--muted)}small{font-size:12px}
+.row,.line{display:flex;align-items:center;gap:10px}.line{justify-content:space-between}.wrap{flex-wrap:wrap}.grow{flex:1;min-width:0}
+.grid{display:grid;grid-template-columns:minmax(275px, .82fr) minmax(0,1.4fr);gap:20px;align-items:start;margin-top:20px}
+.card{background:white;border:1px solid var(--line);border-radius:19px;padding:22px;box-shadow:0 6px 20px #192a4410;min-width:0}
+.stack{display:flex;flex-direction:column;gap:15px}
+button,input,textarea,select{font:inherit;color:inherit;border:1px solid #cfd8e4;border-radius:10px;background:white;padding:10px 12px;min-width:0}
+select{appearance:none;padding-right:30px;background:linear-gradient(45deg,transparent 50%,#556780 50%) right 16px center/5px 5px no-repeat,linear-gradient(135deg,#556780 50%,transparent 50%) right 11px center/5px 5px no-repeat}
+label{font-size:13px;font-weight:600;display:block}input,textarea,select{font-weight:400;font-size:14px;width:100%}input[type=checkbox]{width:auto;accent-color:var(--accent)}
+label>input:not([type=checkbox]),label>select,label>textarea{margin-top:5px}
+textarea{resize:vertical;line-height:1.55}input:focus,textarea:focus,select:focus,button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 25%,white);border-color:var(--accent)}
+button{cursor:pointer;font-weight:600;font-size:13px;transition:background .15s,transform .15s}
+button:hover{background:var(--tint);border-color:var(--accent)}button:active{transform:translateY(1px)}
+button:disabled{opacity:.48;cursor:default}
+.primary{color:white;background:var(--accent);border-color:transparent;padding:12px 17px}
+.primary:hover{background:color-mix(in srgb,var(--accent) 86%,black)}
+.pill,.tag{font-weight:600;border-radius:20px;padding:5px 11px;background:var(--tint);color:var(--accent);font-size:12px;display:inline-block}
+.tag{border-radius:7px;letter-spacing:1px;font-size:11px;text-transform:uppercase}
+.note{padding:14px 16px;border-radius:13px;background:var(--tint);overflow-wrap:anywhere}
+hr{width:100%;margin:1px 0;border:none;border-top:1px solid var(--line)}
+pre,.mono{font:13px/1.65 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.path{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+[hidden]{display:none!important}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#173146;color:white;border-radius:13px;padding:12px 18px;max-width:85%;overflow-wrap:anywhere;box-shadow:0 4px 18px #0002;z-index:10}
+#toast.bad{background:#9e3037}summary{cursor:pointer;font-weight:600}iframe{border:none;width:100%}
+@media(max-width:890px){.grid{gap:12px}.card{padding:16px}main{width:95%}header span{display:none}.row,.line{gap:7px}}
+</style>
+<header><div class="logo"><svg viewBox="0 0 24 24"><path d="@@path"/></svg></div><strong>@@name</strong><span>@@subtitle</span><div class="grow"></div><div class="pill" id="status">@@status</div></header>
+<div id="toast" role="status" hidden></div>
+<script>
+const $=id=>document.getElementById(id)
+const host=(action,fields={})=>webkit.messageHandlers.host.postMessage({action,...fields})
+const esc=v=>String(v).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+let timer
+function notice(msg,bad=false){
+ clearTimeout(timer);$('toast').hidden=false;$('toast').textContent=String(msg).replace(/^Error: /,'')
+ $('toast').className=bad?'bad':'';timer=setTimeout(()=>$('toast').hidden=true,bad?9000:2500)
+}
+$('toast').onclick=()=>$('toast').hidden=true
+async function job(id,fn){
+ const b=$(id);if(b.disabled)return
+ const prev=b.textContent;b.disabled=true;b.textContent='Подождите…';$('toast').hidden=true
+ try{return await fn()}catch(e){notice(e,true)}finally{b.disabled=false;b.textContent=prev}
+}
+async function save(filename,text){const f=await host('save',{filename,text});if(f)notice('Сохранено · '+f)}
+async function copy(text){if(await host('copy',{text}))notice('Скопировано')}
+addEventListener('unhandledrejection',e=>notice(e.reason,true))
+function check(ok,msg){if(!ok)throw Error(msg)}
+</script>
+@@body
+</html>
